@@ -1,8 +1,26 @@
+
+name: CART3R iOS Build
+
 on:
   workflow_dispatch:
   push:
     branches:
-      - main     
+      - main
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Check Xcode
+        run: xcodebuild -version
+
+      - name: List project
+        run: xcodebuild -list -project CART3R_JAILBREAK.xcodeproj
+
       - name: Build app
         run: |
           set -o pipefail
@@ -15,7 +33,8 @@ on:
 
       - name: Upload diagnostic log
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v4
         with:
           name: CART3R-Build-Log
           path: build.log
+          if-no-files-found: ignore
