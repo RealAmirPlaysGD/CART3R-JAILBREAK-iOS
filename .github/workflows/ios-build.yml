@@ -1,5 +1,5 @@
 
-name: CART3R.JAILBREAK iOS Build
+name: CART3R iOS Build
 
 on:
   workflow_dispatch:
@@ -9,33 +9,22 @@ on:
 
 jobs:
   build:
-    name: Build iOS App
-    runs-on: macos-15
+    runs-on: macos-latest
 
     steps:
-      - name: Download source
-        uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v6
 
       - name: Check Xcode
         run: xcodebuild -version
 
-      - name: Check project
-        run: |
-          xcodebuild -list \
-            -project CART3R_JAILBREAK.xcodeproj
+      - name: List project
+        run: xcodebuild -list -project CART3R_JAILBREAK.xcodeproj
 
-      - name: Build iOS archive
+      - name: Build app
         run: |
-          xcodebuild archive \
+          xcodebuild build \
             -project CART3R_JAILBREAK.xcodeproj \
             -scheme CART3R_JAILBREAK \
             -destination 'generic/platform=iOS' \
-            -archivePath build/CART3R_JAILBREAK.xcarchive \
             CODE_SIGNING_ALLOWED=NO
-
-      - name: Upload build
-        uses: actions/upload-artifact@v4
-        with:
-          name: CART3R-iOS-Archive
-          path: build/CART3R_JAILBREAK.xcarchive
-          retention-days: 7
