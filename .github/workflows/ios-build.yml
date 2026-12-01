@@ -1,4 +1,4 @@
-      - name: Build iOS app
+      - name: CART3R iOS Build
         run: |
           set -o pipefail
           xcodebuild build \
