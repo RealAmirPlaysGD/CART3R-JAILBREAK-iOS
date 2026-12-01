@@ -3,10 +3,11 @@ import SwiftUI
 import UIKit
 import Darwin
 
-// MARK: - Device Information
+// MARK: - Device Intelligence
 
 struct DeviceSnapshot {
-    let deviceName: String
+    let deviceFamily: String
+    let modelName: String
     let hardwareIdentifier: String
     let iosVersion: String
 
@@ -14,25 +15,46 @@ struct DeviceSnapshot {
         var systemInfo = utsname()
         uname(&systemInfo)
 
-        let machineCapacity = MemoryLayout.size(
+        let capacity = MemoryLayout.size(
             ofValue: systemInfo.machine
         )
 
-        let hardware = withUnsafePointer(to: &systemInfo.machine) {
+        let hardware = withUnsafePointer(
+            to: &systemInfo.machine
+        ) {
             pointer in
+
             pointer.withMemoryRebound(
                 to: CChar.self,
-                capacity: machineCapacity
+                capacity: capacity
             ) {
                 String(cString: $0)
             }
         }
 
         return DeviceSnapshot(
-            deviceName: UIDevice.current.model,
+            deviceFamily: UIDevice.current.model,
+            modelName: modelName(for: hardware),
             hardwareIdentifier: hardware,
             iosVersion: UIDevice.current.systemVersion
         )
+    }
+
+    private static func modelName(for identifier: String) -> String {
+        let models: [String: String] = [
+            "iPhone14,8": "iPhone 14 Plus",
+            "iPhone14,7": "iPhone 14",
+            "iPhone14,2": "iPhone 13 Pro",
+            "iPhone14,3": "iPhone 13 Pro Max",
+            "iPhone14,5": "iPhone 13",
+            "iPhone14,4": "iPhone 13 mini"
+        ]
+
+        return models[identifier] ?? "Unknown Apple Device"
+    }
+
+    var isFirstTarget: Bool {
+        hardwareIdentifier == "iPhone14,8"
     }
 }
 
@@ -53,7 +75,7 @@ struct CompatibilityRecord {
 
 enum CompatibilityDatabase {
 
-    // Only add entries after reliable verification.
+    // Add records only after reliable verification.
     static let records: [CompatibilityRecord] = []
 
     static func lookup(
@@ -120,23 +142,18 @@ struct CompatibilityView: View {
                 VStack(alignment: .leading, spacing: 20) {
 
                     header
-
                     statusPanel
-
                     devicePanel
-
                     databasePanel
-
                     refreshButton
 
                     Text(
-                        "Compatibility information is not a guarantee " +
-                        "that a jailbreak will work. Always check the " +
-                        "official documentation of the relevant project."
+                        "Device detection does not mean a jailbreak " +
+                        "is available. Compatibility must be verified " +
+                        "against reliable project documentation."
                     )
                     .font(.system(size: 11))
                     .foregroundStyle(.gray)
-                    .padding(.top, 5)
                 }
                 .padding(20)
             }
@@ -148,6 +165,8 @@ struct CompatibilityView: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
     }
 
+    // MARK: Header
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("CART3R INTELLIGENCE")
@@ -155,15 +174,17 @@ struct CompatibilityView: View {
                 .tracking(3)
                 .foregroundStyle(lime)
 
-            Text("Compatibility Engine")
+            Text("Device Intelligence")
                 .font(.system(size: 27, weight: .black))
                 .foregroundStyle(.white)
 
-            Text("Device and firmware verification")
+            Text("Hardware and firmware identification")
                 .foregroundStyle(.gray)
                 .font(.system(size: 13))
         }
     }
+
+    // MARK: Status
 
     private var statusPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -178,8 +199,8 @@ struct CompatibilityView: View {
 
             Text(
                 record == nil
-                ? "No verified compatibility record matches this exact device and iOS version."
-                : "A matching compatibility record was found in the local database."
+                ? "No verified record matches this exact device and iOS version."
+                : "A matching compatibility record was found."
             )
             .font(.system(size: 13))
             .foregroundStyle(.white.opacity(0.8))
@@ -194,13 +215,26 @@ struct CompatibilityView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
+    // MARK: Device Information
+
     private var devicePanel: some View {
         VStack(alignment: .leading, spacing: 15) {
             panelTitle("DETECTED DEVICE")
 
-            detailRow("Device family", device.deviceName)
+            detailRow("Device", device.modelName)
+            detailRow("Device family", device.deviceFamily)
             detailRow("Hardware ID", device.hardwareIdentifier)
             detailRow("iOS version", device.iosVersion)
+
+            if device.isFirstTarget {
+                Label(
+                    "CART3R FIRST TARGET",
+                    systemImage: "checkmark.seal.fill"
+                )
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(lime)
+                .padding(.top, 5)
+            }
         }
         .padding(18)
         .background(Color.white.opacity(0.04))
@@ -210,6 +244,8 @@ struct CompatibilityView: View {
                 .stroke(lime.opacity(0.3), lineWidth: 1)
         }
     }
+
+    // MARK: Database Information
 
     private var databasePanel: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -225,8 +261,8 @@ struct CompatibilityView: View {
                 detailRow("Verified", record.verifiedDate)
             } else {
                 Text(
-                    "The database currently contains no verified " +
-                    "record for this device and firmware combination."
+                    "No verified compatibility entry exists for " +
+                    "this device and firmware combination yet."
                 )
                 .font(.system(size: 13))
                 .foregroundStyle(.gray)
@@ -236,6 +272,8 @@ struct CompatibilityView: View {
         .background(Color.white.opacity(0.04))
         .clipShape(RoundedRectangle(cornerRadius: 15))
     }
+
+    // MARK: Refresh
 
     private var refreshButton: some View {
         Button {
@@ -253,6 +291,8 @@ struct CompatibilityView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
     }
+
+    // MARK: Reusable Components
 
     private func panelTitle(_ title: String) -> some View {
         Text(title)
