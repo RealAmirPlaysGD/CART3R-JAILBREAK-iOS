@@ -18,23 +18,39 @@ jobs:
       - name: Check Xcode
         run: xcodebuild -version
 
-      - name: List project
-        run: xcodebuild -list -project CART3R_JAILBREAK.xcodeproj
-
-      - name: Build app
+      - name: Build iOS app
         run: |
           set -o pipefail
           xcodebuild build \
             -project CART3R_JAILBREAK.xcodeproj \
             -scheme CART3R_JAILBREAK \
+            -configuration Release \
+            -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            CODE_SIGNING_ALLOWED=NO \
-            -verbose 2>&1 | tee build.log
+            -derivedDataPath "$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO
 
-      - name: Upload diagnostic log
-        if: always()
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/CART3R_JAILBREAK.app"
+
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Compiled app not found!"
+            exit 1
+          fi
+
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+
+          /usr/bin/ditto -c -k --sequesterRsrc \
+            --keepParent Payload CART3R.JAILBREAK.ipa
+
+          echo "IPA successfully packaged!"
+          ls -lh CART3R.JAILBREAK.ipa
+
+      - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: CART3R-Build-Log
-          path: build.log
-          if-no-files-found: ignore
+          name: CART3R-JAILBREAK-IPA
+          path: CART3R.JAILBREAK.ipa
+          if-no-files-found: error
