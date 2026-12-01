@@ -12,11 +12,13 @@ struct CART3RJailbreakApp: App {
     }
 }
 
-enum CenterSection: String, CaseIterable, Identifiable {
+// MARK: - Navigation
+
+enum CenterSection: String, CaseIterable, Identifiable, Hashable {
     case dashboard = "Dashboard"
     case device = "Device Intelligence"
     case compatibility = "Compatibility"
-    case status = "Jailbreak Status"
+    case jailbreak = "Jailbreak Status"
     case packages = "Package Center"
     case tweaks = "Tweak Catalog"
     case diagnostics = "Diagnostics"
@@ -27,712 +29,470 @@ enum CenterSection: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .dashboard: "square.grid.2x2.fill"
-        case .device: "iphone.gen3"
-        case .compatibility: "checkmark.shield.fill"
-        case .status: "lock.open.fill"
-        case .packages: "shippingbox.fill"
-        case .tweaks: "slider.horizontal.3"
-        case .diagnostics: "waveform.path.ecg"
-        case .settings: "gearshape.fill"
-        case .about: "info.circle.fill"
+        case .dashboard: return "square.grid.2x2"
+        case .device: return "iphone"
+        case .compatibility: return "checkmark.shield"
+        case .jailbreak: return "lock.shield"
+        case .packages: return "shippingbox"
+        case .tweaks: return "slider.horizontal.3"
+        case .diagnostics: return "waveform.path"
+        case .settings: return "gearshape"
+        case .about: return "info.circle"
         }
     }
 }
 
+// MARK: - Main Interface
+
 struct CommandCenterView: View {
-    @State private var selection: CenterSection = .dashboard
-    @State private var command = ""
-    @State private var output = "CART3R SYSTEM READY."
-    @State private var accentGlow = true
-    @State private var compactMode = false
+    @State private var navigationPath: [CenterSection] = []
+    @State private var menuOpen = false
 
-    private let lime = Color(red: 0.68, green: 1.0, blue: 0.12)
-    private let green = Color(red: 0.08, green: 0.35, blue: 0.18)
-
-    private var deviceModel: String {
-        UIDevice.current.model
-    }
-
-    private var iosVersion: String {
-        UIDevice.current.systemVersion
-    }
-
-    private var deviceType: String {
-        UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
-    }
-
-    private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0"
-    }
+    private let lime = Color(red: 0.65, green: 1.0, blue: 0.1)
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
+        NavigationStack(path: $navigationPath) {
+            ZStack(alignment: .leading) {
+                Color.black.ignoresSafeArea()
 
-            NavigationSplitView {
-                List {
-                    Section("CART3R COMMAND CENTER") {
-                        ForEach(CenterSection.allCases) { item in
-                            Button {
-                                selection = item
-                            } label: {
-                                Label(item.rawValue, systemImage: item.symbol)
-                                    .foregroundStyle(
-                                        selection == item ? lime : .white
-                                    )
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .listRowBackground(
-                                selection == item
-                                    ? green.opacity(0.35)
-                                    : Color.black
-                            )
-                        }
-                    }
-                }
-                .scrollContentBackground(.hidden)
-                .background(Color.black)
-                .navigationTitle("CART3R")
-                .navigationBarTitleDisplayMode(.large)
-
-            } detail: {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 22) {
                         header
-                        sectionContent
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("COMMAND CENTER")
+                                .font(.system(size: 12, weight: .bold))
+                                .tracking(3)
+                                .foregroundStyle(lime)
+
+                            Text("Welcome back.")
+                                .font(.system(size: 30, weight: .bold))
+                                .foregroundStyle(.white)
+
+                            Text("Your CART3R control interface.")
+                                .foregroundStyle(.gray)
+                        }
+
+                        statusPanel
+
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("QUICK ACCESS")
+                                .font(.system(size: 12, weight: .bold))
+                                .tracking(2)
+                                .foregroundStyle(lime)
+
+                            ForEach([
+                                CenterSection.device,
+                                CenterSection.compatibility,
+                                CenterSection.jailbreak,
+                                CenterSection.diagnostics
+                            ]) { section in
+                                navigationButton(section)
+                            }
+                        }
+
+                        Text("CART3R.JAILBREAK V2.1")
+                            .font(.system(size: 10, weight: .medium))
+                            .tracking(2)
+                            .foregroundStyle(.gray)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 12)
                     }
-                    .padding(compactMode ? 14 : 20)
-                    .frame(maxWidth: 900)
-                    .frame(maxWidth: .infinity)
+                    .padding(20)
                 }
-                .background(Color.black)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Text("V\(appVersion)")
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(lime)
-                    }
+
+                if menuOpen {
+                    Color.black.opacity(0.75)
+                        .ignoresSafeArea()
+                        .onTapGesture {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                menuOpen = false
+                            }
+                        }
+
+                    sideMenu
+                        .transition(.move(edge: .leading))
+                        .zIndex(2)
                 }
             }
-            .tint(lime)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: CenterSection.self) { section in
+                SectionDetailView(section: section)
+            }
+        }
+        .tint(lime)
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    menuOpen.toggle()
+                }
+            } label: {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(lime)
+                    .frame(width: 44, height: 44)
+                    .background(Color.green.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("CART3R")
+                    .font(.system(size: 20, weight: .black))
+                    .tracking(2)
+                    .foregroundStyle(.white)
+
+                Text("JAILBREAK")
+                    .font(.system(size: 9, weight: .bold))
+                    .tracking(4)
+                    .foregroundStyle(lime)
+            }
+
+            Spacer()
+
+            Circle()
+                .fill(lime)
+                .frame(width: 8, height: 8)
+
+            Text("ONLINE")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(lime)
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Circle()
-                    .fill(lime)
-                    .frame(width: 8, height: 8)
-                    .shadow(color: lime, radius: accentGlow ? 8 : 0)
+    // MARK: Status
 
-                Text("SYSTEM ONLINE")
-                    .font(.system(.caption, design: .monospaced, weight: .bold))
+    private var statusPanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("SYSTEM OVERVIEW")
+                    .font(.system(size: 12, weight: .bold))
                     .tracking(2)
                     .foregroundStyle(lime)
 
                 Spacer()
 
-                Text("IOS / IPADOS")
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.gray)
+                Image(systemName: "cpu")
+                    .foregroundStyle(lime)
             }
 
-            Text("CART3R.JAILBREAK")
-                .font(.system(size: 30, weight: .black, design: .rounded))
-                .foregroundStyle(.white)
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
+            Divider().overlay(Color.green.opacity(0.3))
 
-            Text(selection.rawValue.uppercased())
-                .font(.system(.caption, design: .monospaced, weight: .semibold))
-                .tracking(2)
-                .foregroundStyle(lime)
+            statusRow("Interface", "Operational")
+            statusRow("Navigation", "V2.1")
+            statusRow("Jailbreak state", "Not verified")
+            statusRow("App version", appVersion)
         }
         .padding(18)
-        .background(
-            LinearGradient(
-                colors: [green.opacity(0.48), .black],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18)
-                .stroke(lime.opacity(0.7), lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .background(Color(red: 0.035, green: 0.07, blue: 0.035))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(lime.opacity(0.5), lineWidth: 1)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func statusRow(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title)
+                .foregroundStyle(.gray)
+
+            Spacer()
+
+            Text(value)
+                .foregroundStyle(.white)
+                .fontWeight(.semibold)
+        }
+        .font(.system(size: 13))
+    }
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1"
+    }
+
+    // MARK: Menu
+
+    private var sideMenu: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("NAVIGATION")
+                    .font(.system(size: 13, weight: .black))
+                    .tracking(3)
+                    .foregroundStyle(lime)
+
+                Spacer()
+
+                Button {
+                    withAnimation {
+                        menuOpen = false
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .foregroundStyle(.white)
+                        .padding(8)
+                }
+            }
+            .padding(.bottom, 22)
+
+            ForEach(CenterSection.allCases) { section in
+                Button {
+                    openSection(section)
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: section.symbol)
+                            .frame(width: 22)
+
+                        Text(section.rawValue)
+                            .font(.system(size: 14, weight: .semibold))
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.gray)
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.vertical, 15)
+                    .padding(.horizontal, 12)
+                    .background(Color.green.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 7)
+            }
+
+            Spacer()
+
+            Text("CART3R.JAILBREAK")
+                .font(.system(size: 10, weight: .bold))
+                .tracking(2)
+                .foregroundStyle(.gray)
+                .padding(.bottom, 20)
+        }
+        .padding(20)
+        .frame(width: 290)
+        .frame(maxHeight: .infinity)
+        .background(Color(red: 0.025, green: 0.045, blue: 0.025))
+        .overlay(alignment: .trailing) {
+            Rectangle()
+                .fill(lime.opacity(0.5))
+                .frame(width: 1)
+        }
+        .ignoresSafeArea()
+    }
+
+    private func openSection(_ section: CenterSection) {
+        menuOpen = false
+        navigationPath.append(section)
+    }
+
+    private func navigationButton(_ section: CenterSection) -> some View {
+        Button {
+            openSection(section)
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: section.symbol)
+                    .foregroundStyle(lime)
+                    .frame(width: 24)
+
+                Text(section.rawValue)
+                    .foregroundStyle(.white)
+                    .fontWeight(.semibold)
+
+                Spacer()
+
+                Image(systemName: "arrow.up.right")
+                    .foregroundStyle(.gray)
+            }
+            .padding(15)
+            .background(Color.white.opacity(0.045))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color.green.opacity(0.25), lineWidth: 1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Section Screens
+
+struct SectionDetailView: View {
+    let section: CenterSection
+
+    @State private var glowEnabled = true
+    @State private var compactMode = false
+    @State private var command = ""
+    @State private var commandOutput = "Awaiting command..."
+
+    private let lime = Color(red: 0.65, green: 1.0, blue: 0.1)
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    HStack(spacing: 12) {
+                        Image(systemName: section.symbol)
+                            .font(.system(size: 24))
+                            .foregroundStyle(lime)
+
+                        Text(section.rawValue.uppercased())
+                            .font(.system(size: 20, weight: .black))
+                            .tracking(1)
+                            .foregroundStyle(.white)
+                    }
+
+                    sectionContent
+                }
+                .padding(20)
+            }
+        }
+        .navigationTitle(section.rawValue)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.black, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
     }
 
     @ViewBuilder
     private var sectionContent: some View {
-        switch selection {
+        switch section {
         case .dashboard:
-            dashboard
+            infoPanel("Dashboard", "Return to the main command center.")
 
         case .device:
-            deviceIntelligence
+            deviceInformation
 
         case .compatibility:
-            compatibilityCenter
+            infoPanel(
+                "Compatibility status",
+                "Not yet verified. Compatibility depends on the exact device model, iOS version, build number, and supported tool releases."
+            )
 
-        case .status:
-            jailbreakStatus
+        case .jailbreak:
+            infoPanel(
+                "Jailbreak status",
+                "STATUS NOT VERIFIED\n\nThis app does not perform a jailbreak or detect every possible jailbreak state. Check your device using trusted information."
+            )
 
         case .packages:
-            packageCenter
+            infoPanel(
+                "Package Center",
+                "Package information and organization can be added here. This version does not install packages."
+            )
 
         case .tweaks:
-            tweakCatalog
+            infoPanel(
+                "Tweak Catalog",
+                "Browse and organize tweak information here. No tweaks are installed or modified by this app."
+            )
 
         case .diagnostics:
-            diagnostics
+            diagnosticsPanel
 
         case .settings:
-            settings
+            settingsPanel
 
         case .about:
-            about
+            infoPanel(
+                "About CART3R",
+                "CART3R.JAILBREAK is an iOS command-center interface.\n\nVersion: \(appVersion)\nPlatform: iOS\nInterface: SwiftUI"
+            )
         }
     }
 
-    private var dashboard: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 10) {
-                statCard("SYSTEM", value: "ONLINE", symbol: "checkmark.circle.fill")
-                statCard("VERSION", value: appVersion, symbol: "number")
-                statCard("DEVICE", value: deviceType, symbol: "iphone")
-            }
-
-            VStack(alignment: .leading, spacing: 12) {
-                Text("DEVICE OVERVIEW").sectionLabel(lime)
-
-                infoRow("DEVICE", value: deviceModel)
-                infoRow("IOS VERSION", value: iosVersion)
-                infoRow("APPLICATION", value: "CART3R.JAILBREAK")
-            }
-            .panel()
-
-            VStack(alignment: .leading, spacing: 12) {
-                Text("QUICK ACCESS").sectionLabel(lime)
-
-                LazyVGrid(
-                    columns: [GridItem(.flexible()), GridItem(.flexible())],
-                    spacing: 10
-                ) {
-                    quickButton("Device Info", symbol: "iphone", target: .device)
-                    quickButton("Compatibility", symbol: "checkmark.shield", target: .compatibility)
-                    quickButton("Jailbreak Status", symbol: "lock.open", target: .status)
-                    quickButton("Diagnostics", symbol: "waveform.path", target: .diagnostics)
-                }
-            }
-            .panel()
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("COMMAND CONSOLE").sectionLabel(lime)
-
-                HStack {
-                    TextField("/help", text: $command)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .font(.system(.body, design: .monospaced))
-                        .padding(12)
-                        .background(Color.white.opacity(0.06))
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-
-                    Button("RUN") {
-                        runCommand()
-                    }
-                    .font(.system(.caption, design: .monospaced, weight: .bold))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .background(lime)
-                    .foregroundStyle(.black)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                }
-
-                Text(output)
-                    .font(.system(.footnote, design: .monospaced))
-                    .foregroundStyle(lime)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(Color.black)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-            }
-            .panel()
+    private var deviceInformation: some View {
+        VStack(spacing: 12) {
+            infoPanel("Device model", UIDevice.current.model)
+            infoPanel("System version", UIDevice.current.systemVersion)
+            infoPanel(
+                "Device family",
+                UIDevice.current.userInterfaceIdiom == .phone ? "iPhone" : "Other Apple device"
+            )
+            infoPanel("App version", appVersion)
         }
     }
 
-    private var deviceIntelligence: some View {
+    private var diagnosticsPanel: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("DEVICE INFORMATION").sectionLabel(lime)
-
-            infoCard(
-                "DEVICE MODEL",
-                value: deviceModel,
-                symbol: "iphone.gen3",
-                detail: "Device category reported by iOS."
+            infoPanel(
+                "Diagnostic report",
+                """
+                CART3R.JAILBREAK
+                App version: \(appVersion)
+                iOS version: \(UIDevice.current.systemVersion)
+                Device: \(UIDevice.current.model)
+                Navigation: V2.1
+                """
             )
-
-            infoCard(
-                "PLATFORM",
-                value: deviceType,
-                symbol: "apple.logo",
-                detail: "Detected interface device family."
-            )
-
-            infoCard(
-                "IOS VERSION",
-                value: iosVersion,
-                symbol: "gearshape.2",
-                detail: "Version reported by the operating system."
-            )
-
-            infoCard(
-                "APPLICATION",
-                value: "CART3R.JAILBREAK",
-                symbol: "app",
-                detail: "Native SwiftUI companion application."
-            )
-
-            infoCard(
-                "APP VERSION",
-                value: appVersion,
-                symbol: "number",
-                detail: "Installed application version."
-            )
-
-            notice(
-                "DEVICE ACCESS",
-                "This information uses public iOS APIs. Hardware identifiers and protected system information are not exposed by this basic companion app."
-            )
-        }
-    }
-
-    private var compatibilityCenter: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("COMPATIBILITY CENTER").sectionLabel(lime)
-
-            infoCard(
-                "CURRENT IOS",
-                value: iosVersion,
-                symbol: "iphone",
-                detail: "Your currently installed iOS version."
-            )
-
-            infoCard(
-                "DEVICE FAMILY",
-                value: deviceType,
-                symbol: "apple.logo",
-                detail: "Detected device family."
-            )
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("COMPATIBILITY VERIFICATION")
-                    .foregroundStyle(lime)
-                    .font(.system(.caption, design: .monospaced, weight: .bold))
-
-                Text("Not yet verified")
-                    .font(.title3.bold())
-                    .foregroundStyle(.white)
-
-                Text("Compatibility depends on the exact hardware model, iOS build, and jailbreak tool release. This app does not assume compatibility.")
-                    .font(.subheadline)
-                    .foregroundStyle(.gray)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .panel()
-
-            notice(
-                "IMPORTANT",
-                "Check the official documentation of a jailbreak project before making compatibility decisions. Never install an unknown jailbreak package."
-            )
-        }
-    }
-
-    private var jailbreakStatus: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("JAILBREAK STATUS").sectionLabel(lime)
-
-            Image(systemName: "lock.shield.fill")
-                .font(.system(size: 48))
-                .foregroundStyle(lime)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 20)
-
-            Text("STATUS NOT VERIFIED")
-                .font(.system(.title3, design: .monospaced, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-
-            Text("CART3R cannot reliably determine jailbreak status using ordinary public iOS APIs.")
-                .font(.subheadline)
-                .foregroundStyle(.gray)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-
-            notice(
-                "NO FALSE RESULTS",
-                "The app will not claim that your device is jailbroken or unjailbroken without reliable verification."
-            )
-        }
-        .panel()
-    }
-
-    private var packageCenter: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("PACKAGE CENTER").sectionLabel(lime)
-
-            Image(systemName: "shippingbox.fill")
-                .font(.system(size: 42))
-                .foregroundStyle(lime)
-
-            Text("PACKAGE LIBRARY")
-                .font(.title3.bold())
-                .foregroundStyle(.white)
-
-            Text("A future catalog for displaying package information, descriptions, versions, and sources.")
-                .font(.subheadline)
-                .foregroundStyle(.gray)
-
-            notice(
-                "INSTALLATION",
-                "Package installation and system modification are not available in this version."
-            )
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .panel()
-    }
-
-    private var tweakCatalog: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("TWEAK CATALOG").sectionLabel(lime)
-
-            catalogItem(
-                "Interface Customization",
-                detail: "Information about appearance-related tweaks.",
-                symbol: "paintbrush.pointed.fill"
-            )
-
-            catalogItem(
-                "Productivity",
-                detail: "Explore productivity-oriented tweak concepts.",
-                symbol: "bolt.fill"
-            )
-
-            catalogItem(
-                "Accessibility",
-                detail: "Explore accessibility customization concepts.",
-                symbol: "accessibility"
-            )
-
-            catalogItem(
-                "System Information",
-                detail: "Learn about system-information utilities.",
-                symbol: "info.circle.fill"
-            )
-
-            notice(
-                "CATALOG MODE",
-                "These are informational categories, not installed tweaks."
-            )
-        }
-    }
-
-    private var diagnostics: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("SYSTEM DIAGNOSTICS").sectionLabel(lime)
-
-            infoRow("APP STATUS", value: "RUNNING")
-            infoRow("IOS VERSION", value: iosVersion)
-            infoRow("DEVICE", value: deviceModel)
-            infoRow("DEVICE FAMILY", value: deviceType)
-            infoRow("APP VERSION", value: appVersion)
-            infoRow("INTERFACE", value: "SWIFTUI")
 
             Button {
                 UIPasteboard.general.string = """
-                CART3R.JAILBREAK DIAGNOSTICS
-                App: \(appVersion)
-                Device: \(deviceModel)
-                Family: \(deviceType)
-                iOS: \(iosVersion)
-                Status: Running
+                CART3R.JAILBREAK
+                App version: \(appVersion)
+                iOS version: \(UIDevice.current.systemVersion)
+                Device: \(UIDevice.current.model)
+                Navigation: V2.1
                 """
-
-                output = "DIAGNOSTIC REPORT COPIED."
             } label: {
-                Label("COPY DIAGNOSTIC REPORT", systemImage: "doc.on.doc")
-                    .font(.system(.caption, design: .monospaced, weight: .bold))
-                    .frame(maxWidth: .infinity)
-                    .padding(14)
-                    .background(lime)
+                Label("Copy diagnostic report", systemImage: "doc.on.doc")
+                    .fontWeight(.bold)
                     .foregroundStyle(.black)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(lime)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
             }
-            .buttonStyle(.plain)
         }
-        .panel()
     }
 
-    private var settings: some View {
-        VStack(spacing: 14) {
-            Toggle("Neon glow", isOn: $accentGlow)
+    private var settingsPanel: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Toggle("Neon interface glow", isOn: $glowEnabled)
                 .tint(lime)
+                .foregroundStyle(.white)
 
             Toggle("Compact layout", isOn: $compactMode)
                 .tint(lime)
-
-            actionCard("Reset console", detail: "Clear the command output") {
-                command = ""
-                output = "SYSTEM RESET."
-            }
-
-            actionCard("Return to dashboard", detail: "Open the main screen") {
-                selection = .dashboard
-            }
-        }
-        .panel()
-    }
-
-    private var about: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("ABOUT CART3R.JAILBREAK").sectionLabel(lime)
-
-            infoRow("VERSION", value: appVersion)
-            infoRow("PLATFORM", value: "iOS / iPadOS")
-            infoRow("FRAMEWORK", value: "SwiftUI")
-            infoRow("PURPOSE", value: "Jailbreak Companion")
-
-            notice(
-                "PROJECT",
-                "CART3R.JAILBREAK is an independent device-information and jailbreak companion project."
-            )
-        }
-        .panel()
-    }
-
-    private func statCard(
-        _ title: String,
-        value: String,
-        symbol: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol)
-                .foregroundStyle(lime)
-
-            Text(title)
-                .font(.system(.caption2, design: .monospaced))
-                .foregroundStyle(.gray)
-
-            Text(value)
-                .font(.system(.caption, design: .monospaced, weight: .bold))
                 .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .panel()
-    }
 
-    private func infoCard(
-        _ title: String,
-        value: String,
-        symbol: String,
-        detail: String
-    ) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.title2)
-                .foregroundStyle(lime)
-                .frame(width: 36)
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title)
-                    .font(.system(.caption, design: .monospaced, weight: .bold))
-                    .foregroundStyle(lime)
-
-                Text(value)
-                    .font(.headline)
-                    .foregroundStyle(.white)
-
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.gray)
-            }
-
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .panel()
-    }
-
-    private func infoRow(_ title: String, value: String) -> some View {
-        HStack {
-            Text(title)
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.gray)
-
-            Spacer()
-
-            Text(value)
-                .font(.system(.caption, design: .monospaced, weight: .bold))
-                .foregroundStyle(lime)
+            infoPanel(
+                "Preferences",
+                "These settings currently control local interface preferences only."
+            )
         }
     }
 
-    private func notice(_ title: String, _ detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Label(title, systemImage: "info.circle.fill")
-                .font(.system(.caption, design: .monospaced, weight: .bold))
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1"
+    }
+
+    private func infoPanel(_ title: String, _ message: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title.uppercased())
+                .font(.system(size: 11, weight: .bold))
+                .tracking(2)
                 .foregroundStyle(lime)
 
-            Text(detail)
-                .font(.subheadline)
-                .foregroundStyle(.gray)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .panel()
-    }
-
-    private func catalogItem(
-        _ title: String,
-        detail: String,
-        symbol: String
-    ) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .foregroundStyle(lime)
-                .font(.title2)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(.white)
-
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.gray)
-            }
-
-            Spacer()
-        }
-        .panel()
-    }
-
-    private func quickButton(
-        _ title: String,
-        symbol: String,
-        target: CenterSection
-    ) -> some View {
-        Button {
-            selection = target
-        } label: {
-            Label(title, systemImage: symbol)
-                .font(.system(.subheadline, weight: .semibold))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(13)
-                .background(Color.white.opacity(0.05))
+            Text(message)
+                .font(.system(size: 14))
                 .foregroundStyle(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .buttonStyle(.plain)
-    }
-
-    private func actionCard(
-        _ title: String,
-        detail: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.system(.subheadline, design: .monospaced, weight: .bold))
-                        .foregroundStyle(lime)
-
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.gray)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .foregroundStyle(lime)
-            }
-            .padding(14)
-            .background(Color.white.opacity(0.045))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(lime.opacity(0.28))
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(17)
+        .background(Color(red: 0.035, green: 0.07, blue: 0.035))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(lime.opacity(0.4), lineWidth: 1)
         }
-        .buttonStyle(.plain)
-    }
-
-    private func runCommand() {
-        let value = command.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-
-        switch value {
-        case "/help":
-            output = "COMMANDS: /menu /device /compat /status /diagnostics /about"
-
-        case "/menu":
-            selection = .dashboard
-            output = "COMMAND CENTER OPEN."
-
-        case "/device":
-            selection = .device
-            output = "DEVICE INTELLIGENCE OPEN."
-
-        case "/compat":
-            selection = .compatibility
-            output = "COMPATIBILITY CENTER OPEN."
-
-        case "/status":
-            selection = .status
-            output = "JAILBREAK STATUS: NOT VERIFIED."
-
-        case "/diagnostics":
-            selection = .diagnostics
-            output = "DIAGNOSTICS OPEN."
-
-        case "/about":
-            selection = .about
-            output = "CART3R.JAILBREAK V\(appVersion)"
-
-        case "/reset":
-            command = ""
-            output = "CONSOLE RESET."
-
-        default:
-            output = "UNKNOWN COMMAND. TYPE /help."
-        }
-    }
-}
-
-private extension View {
-    func panel() -> some View {
-        padding(15)
-            .background(Color(red: 0.035, green: 0.075, blue: 0.04))
-            .overlay(
-                RoundedRectangle(cornerRadius: 15)
-                    .stroke(
-                        Color(red: 0.55, green: 0.9, blue: 0.12).opacity(0.42),
-                        lineWidth: 1
-                    )
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 15))
-    }
-
-    func sectionLabel(_ color: Color) -> some View {
-        font(.system(.caption, design: .monospaced, weight: .bold))
-            .tracking(2)
-            .foregroundStyle(color)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }
