@@ -49,15 +49,30 @@ struct CommandCenterView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             NavigationSplitView {
-                List(selection: $selection) {
-                    Section("COMMAND CENTER") {
-                        ForEach(CenterSection.allCases) { item in
-                            Label(item.rawValue, systemImage: item.symbol)
-                                .tag(item)
-                                .foregroundStyle(selection == item ? lime : .white)
-                        }
-                    }
-                }
+               List {
+    Section("COMMAND CENTER") {
+        ForEach(CenterSection.allCases) { item in
+            Button {
+                selection = item
+            } label: {
+                Label(item.rawValue, systemImage: item.symbol)
+                    .foregroundStyle(selection == item ? lime : .white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .listRowBackground(
+                selection == item
+                    ? green.opacity(0.35)
+                    : Color.black
+            )
+        }
+    }
+}
+.scrollContentBackground(.hidden)
+.background(Color.black)
+.navigationTitle("CART3R")
+.navigationBarTitleDisplayMode(.large)
                 .scrollContentBackground(.hidden)
                 .background(Color.black)
                 .navigationTitle("CART3R")
