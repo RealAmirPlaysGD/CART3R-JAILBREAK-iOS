@@ -1,6 +1,7 @@
 
 import SwiftUI
 import UIKit
+import Darwin
 
 @main
 struct CART3RJailbreakApp: App {
@@ -123,12 +124,15 @@ struct CommandCenterView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-
-            // IMPORTANT: CompatibilityView is connected here.
             .navigationDestination(for: CenterSection.self) { section in
-                if section == .compatibility {
+                switch section {
+                case .compatibility:
                     CompatibilityView()
-                } else {
+
+                case .jailbreak:
+                    JailbreakStatusView()
+
+                default:
                     SectionDetailView(section: section)
                 }
             }
@@ -201,10 +205,7 @@ struct CommandCenterView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
-    private func statusRow(
-        _ title: String,
-        _ value: String
-    ) -> some View {
+    private func statusRow(_ title: String, _ value: String) -> some View {
         HStack {
             Text(title)
                 .foregroundStyle(.gray)
@@ -220,9 +221,7 @@ struct CommandCenterView: View {
 
     // MARK: Navigation Buttons
 
-    private func navigationButton(
-        _ section: CenterSection
-    ) -> some View {
+    private func navigationButton(_ section: CenterSection) -> some View {
         Button {
             openSection(section)
         } label: {
@@ -251,15 +250,11 @@ struct CommandCenterView: View {
         .buttonStyle(.plain)
     }
 
-    private func quickButton(
-        _ section: CenterSection
-    ) -> some View {
+    private func quickButton(_ section: CenterSection) -> some View {
         navigationButton(section)
     }
 
-    private func sectionHeading(
-        _ title: String
-    ) -> some View {
+    private func sectionHeading(_ title: String) -> some View {
         Text(title)
             .font(.system(size: 11, weight: .bold))
             .tracking(2)
@@ -348,7 +343,323 @@ struct CommandCenterView: View {
     }
 }
 
-// MARK: - Section Screens
+// MARK: - Jailbreak Status Center
+
+struct JailbreakStatusView: View {
+
+    @State private var device = DeviceSnapshot.current()
+    @State private var lastCheck: Date?
+    @State private var activityLog: [String] = [
+        "CART3R status center initialized.",
+        "Waiting for compatibility check."
+    ]
+
+    private let lime = Color(
+        red: 0.65,
+        green: 1.0,
+        blue: 0.1
+    )
+
+    private var record: CompatibilityRecord? {
+        CompatibilityDatabase.lookup(
+            hardware: device.hardwareIdentifier,
+            iosVersion: device.iosVersion
+        )
+    }
+
+    private var compatibilityStatus: String {
+        guard let record else {
+            return "NOT VERIFIED"
+        }
+
+        switch record.result {
+        case .supported:
+            return "VERIFIED SUPPORTED"
+        case .unsupported:
+            return "VERIFIED UNSUPPORTED"
+        }
+    }
+
+    private var statusColor: Color {
+        guard let record else {
+            return .orange
+        }
+
+        switch record.result {
+        case .supported:
+            return lime
+        case .unsupported:
+            return .red
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    header
+                    statusPanel
+                    devicePanel
+                    checkPanel
+                    activityPanel
+
+                    Text(
+                        "CART3R reports documented compatibility only. " +
+                        "This check does not jailbreak the device or " +
+                        "detect every installed modification."
+                    )
+                    .font(.system(size: 11))
+                    .foregroundStyle(.gray)
+                }
+                .padding(20)
+            }
+        }
+        .navigationTitle("Jailbreak Status")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.black, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("CART3R CONTROL SYSTEM")
+                .font(.system(size: 11, weight: .bold))
+                .tracking(3)
+                .foregroundStyle(lime)
+
+            Text("Jailbreak Status")
+                .font(.system(size: 28, weight: .black))
+                .foregroundStyle(.white)
+
+            Text("Device verification and status reporting.")
+                .font(.system(size: 13))
+                .foregroundStyle(.gray)
+        }
+    }
+
+    // MARK: Status Panel
+
+    private var statusPanel: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            Label(
+                "COMPATIBILITY RESULT",
+                systemImage: "shield.lefthalf.filled"
+            )
+            .font(.system(size: 11, weight: .bold))
+            .tracking(2)
+            .foregroundStyle(.gray)
+
+            Text(compatibilityStatus)
+                .font(.system(size: 23, weight: .black))
+                .foregroundStyle(statusColor)
+
+            Text(
+                record == nil
+                ? "No verified database entry matches this exact device and iOS version."
+                : "A matching compatibility record exists in the local database."
+            )
+            .font(.system(size: 13))
+            .foregroundStyle(.white.opacity(0.8))
+
+            Divider()
+                .overlay(Color.green.opacity(0.3))
+
+            statusRow(
+                "Jailbreak state",
+                "NOT DETECTED"
+            )
+
+            statusRow(
+                "Database record",
+                record == nil ? "NOT FOUND" : "FOUND"
+            )
+        }
+        .padding(18)
+        .background(Color.green.opacity(0.07))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(statusColor.opacity(0.55), lineWidth: 1)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    // MARK: Device Panel
+
+    private var devicePanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            panelTitle("DEVICE INFORMATION")
+
+            statusRow("Device", device.modelName)
+            statusRow("Hardware ID", device.hardwareIdentifier)
+            statusRow("Device family", device.deviceFamily)
+            statusRow("iOS version", device.iosVersion)
+        }
+        .padding(18)
+        .background(Color.white.opacity(0.04))
+        .clipShape(RoundedRectangle(cornerRadius: 15))
+        .overlay {
+            RoundedRectangle(cornerRadius: 15)
+                .stroke(lime.opacity(0.3), lineWidth: 1)
+        }
+    }
+
+    // MARK: Check Panel
+
+    private var checkPanel: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            panelTitle("COMPATIBILITY CHECK")
+
+            Text(
+                "Check whether the current device and firmware " +
+                "combination has a verified entry in CART3R's database."
+            )
+            .font(.system(size: 13))
+            .foregroundStyle(.gray)
+
+            Button {
+                runCheck()
+            } label: {
+                Label(
+                    "RUN COMPATIBILITY CHECK",
+                    systemImage: "arrow.clockwise"
+                )
+                .font(.system(size: 13, weight: .black))
+                .tracking(0.5)
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity)
+                .padding(16)
+                .background(lime)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+
+            if let lastCheck {
+                Text(
+                    "Last checked: \(lastCheck.formatted(date: .omitted, time: .standard))"
+                )
+                .font(.system(size: 11))
+                .foregroundStyle(.gray)
+            }
+        }
+        .padding(18)
+        .background(Color.white.opacity(0.04))
+        .clipShape(RoundedRectangle(cornerRadius: 15))
+    }
+
+    // MARK: Activity Panel
+
+    private var activityPanel: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack {
+                panelTitle("ACTIVITY LOG")
+
+                Spacer()
+
+                Button("CLEAR") {
+                    activityLog.removeAll()
+                    addLog("Activity log cleared.")
+                }
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(lime)
+            }
+
+            if activityLog.isEmpty {
+                Text("No activity recorded.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.gray)
+            } else {
+                ForEach(
+                    Array(activityLog.enumerated()),
+                    id: \.offset
+                ) { _, entry in
+                    HStack(alignment: .top, spacing: 9) {
+                        Circle()
+                            .fill(lime)
+                            .frame(width: 6, height: 6)
+                            .padding(.top, 5)
+
+                        Text(entry)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .background(Color.white.opacity(0.04))
+        .clipShape(RoundedRectangle(cornerRadius: 15))
+    }
+
+    // MARK: Actions
+
+    private func runCheck() {
+        device = DeviceSnapshot.current()
+        lastCheck = Date()
+
+        if let record {
+            switch record.result {
+            case .supported:
+                addLog("Verified compatibility record found.")
+            case .unsupported:
+                addLog("Configuration marked unsupported.")
+            }
+        } else {
+            addLog("No verified record found.")
+        }
+
+        addLog("Device information refreshed.")
+    }
+
+    private func addLog(_ message: String) {
+        let timestamp = Date().formatted(
+            date: .omitted,
+            time: .standard
+        )
+
+        activityLog.insert(
+            "[\(timestamp)] \(message)",
+            at: 0
+        )
+
+        if activityLog.count > 20 {
+            activityLog.removeLast()
+        }
+    }
+
+    // MARK: Reusable Components
+
+    private func panelTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 11, weight: .bold))
+            .tracking(2)
+            .foregroundStyle(lime)
+    }
+
+    private func statusRow(
+        _ title: String,
+        _ value: String
+    ) -> some View {
+        HStack(alignment: .top) {
+            Text(title)
+                .foregroundStyle(.gray)
+
+            Spacer()
+
+            Text(value)
+                .foregroundStyle(.white)
+                .fontWeight(.semibold)
+                .multilineTextAlignment(.trailing)
+        }
+        .font(.system(size: 13))
+    }
+}
+
+// MARK: - Other Section Screens
 
 struct SectionDetailView: View {
 
@@ -414,12 +725,7 @@ struct SectionDetailView: View {
         case .jailbreak:
             infoPanel(
                 "Jailbreak Status",
-                """
-                STATUS NOT VERIFIED
-
-                This app does not perform a jailbreak or guarantee
-                detection of every possible jailbreak state.
-                """
+                "Open the dedicated Jailbreak Status Center."
             )
 
         case .packages:
@@ -451,27 +757,25 @@ struct SectionDetailView: View {
                 Interface: SwiftUI
                 """
             )
+
+        case .jailbreak:
+            EmptyView()
         }
     }
 
     // MARK: Device Information
 
     private var deviceInformation: some View {
-        VStack(spacing: 12) {
-            infoPanel("Device", UIDevice.current.model)
+        let device = DeviceSnapshot.current()
 
-            infoPanel(
-                "iOS Version",
-                UIDevice.current.systemVersion
-            )
-
+        return VStack(spacing: 12) {
+            infoPanel("Device", device.modelName)
+            infoPanel("iOS Version", device.iosVersion)
+            infoPanel("Hardware ID", device.hardwareIdentifier)
             infoPanel(
                 "Device Family",
-                UIDevice.current.userInterfaceIdiom == .phone
-                    ? "iPhone"
-                    : "Other Apple device"
+                device.deviceFamily
             )
-
             infoPanel("App Version", appVersion)
         }
     }
